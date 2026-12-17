@@ -1,6 +1,12 @@
+import "./style.css";
 import { signInWithPopup, signOut, onAuthStateChanged } from "firebase/auth";
-import { collection, addDoc, query, where, getDocs, updateDoc, arrayUnion, doc, onSnapshot, writeBatch } from "firebase/firestore";
+import { collection, addDoc, query, where, getDocs, updateDoc, deleteDoc, arrayUnion, doc, onSnapshot, writeBatch } from "firebase/firestore";
 import { auth, provider, db } from "./firebase.js";
+
+const ICON_EDIT = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`;
+const ICON_TRASH = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>`;
+const ICON_PLUS = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`;
+const ICON_CHECK = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`;
 
 // Elementos UI principales
 const loginSection = document.getElementById("login-section");
@@ -18,6 +24,9 @@ const sliderVal = document.getElementById("item-valoracion");
 const valDisplay = document.getElementById("val-display");
 const sliderInt = document.getElementById("item-interes");
 const intDisplay = document.getElementById("int-display");
+const itemFormTitle = document.getElementById("item-form-title");
+const btnSubmitItem = document.getElementById("btn-submit-item");
+let editingItemId = null;
 
 // Elementos de Ofertas
 const btnNewTrade = document.getElementById("btn-new-trade");
@@ -82,6 +91,7 @@ function cleanupRoom() {
   if (unsubscribeItems) unsubscribeItems();
   if (unsubscribeTrades) unsubscribeTrades();
   cancelTradeMode();
+  resetItemForm();
   currentRoomId = null;
 }
 
@@ -130,16 +140,15 @@ function startListeningToMyRooms(uid) {
     myRoomsList.innerHTML = "";
 
     if (snapshot.empty) {
-      myRoomsList.innerHTML = `<small style="color: #888;">Aún no estás en ninguna sala.</small>`;
+      myRoomsList.innerHTML = `<p class="empty-state">Aún no estás en ninguna sala.</p>`;
       return;
     }
 
     snapshot.forEach((docSnap) => {
       const room = docSnap.data();
       const btn = document.createElement("button");
-      btn.style.cssText = "padding: 10px; background: #f5f5f5; border: 1px solid #ddd; border-radius: 6px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; text-align: left;";
-      btn.innerHTML = `<strong>${room.nombre}</strong> <span style="font-size: 12px; color: #666; background: #e0e0e0; padding: 2px 6px; border-radius: 4px;">${room.codigo_acceso}</span>`;
-      
+      btn.className = "room-list-item";
+      btn.innerHTML = `<span>${room.nombre}</span><span class="room-code">${room.codigo_acceso}</span>`;
       btn.addEventListener("click", () => enterRoomUI(room.nombre, room.codigo_acceso, docSnap.id));
       myRoomsList.appendChild(btn);
     });
@@ -147,14 +156,74 @@ function startListeningToMyRooms(uid) {
 }
 
 // --- 3. FORMULARIO DE ITEMS Y SLIDERS ---
-document.getElementById("btn-toggle-add-item").addEventListener("click", () => addItemBox.classList.toggle("hidden"));
-document.getElementById("btn-cancel-add").addEventListener("click", () => addItemBox.classList.add("hidden"));
+function resetItemForm() {
+  editingItemId = null;
+  formAddItem.reset();
+  valDisplay.textContent = "5";
+  intDisplay.textContent = "0 (Neutral)";
+  itemFormTitle.textContent = "Nuevo producto para mi puesto";
+  btnSubmitItem.textContent = "Guardar en mi puesto";
+  addItemBox.classList.add("hidden");
+}
+
+function openEditItemForm(item) {
+  editingItemId = item.id;
+  document.getElementById("item-titulo").value = item.titulo;
+  document.getElementById("item-marca").value = item.marca;
+  document.getElementById("item-peso").value = item.peso;
+  sliderVal.value = item.valoracion;
+  valDisplay.textContent = item.valoracion;
+  sliderInt.value = item.interes;
+  intDisplay.textContent = formatInteres(item.interes);
+  itemFormTitle.textContent = "Editar producto";
+  btnSubmitItem.textContent = "Guardar cambios";
+  addItemBox.classList.remove("hidden");
+  addItemBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+document.getElementById("btn-toggle-add-item").addEventListener("click", () => {
+  if (editingItemId || addItemBox.classList.contains("hidden")) {
+    resetItemForm();
+    addItemBox.classList.remove("hidden");
+  } else {
+    resetItemForm();
+  }
+});
+
+document.getElementById("btn-cancel-add").addEventListener("click", resetItemForm);
+
+formAddItem.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const user = auth.currentUser;
+  if (!user || !currentRoomId) return;
+
+  const itemData = {
+    titulo: document.getElementById("item-titulo").value.trim(),
+    marca: document.getElementById("item-marca").value.trim(),
+    peso: document.getElementById("item-peso").value.trim(),
+    valoracion: Number(sliderVal.value),
+    interes: Number(sliderInt.value)
+  };
+
+  if (editingItemId) {
+    await updateDoc(doc(db, "rooms", currentRoomId, "items", editingItemId), itemData);
+  } else {
+    await addDoc(collection(db, "rooms", currentRoomId, "items"), {
+      ...itemData,
+      propietario_uid: user.uid,
+      propietario_nombre: user.displayName,
+      estado: "disponible"
+    });
+  }
+
+  resetItemForm();
+});
 
 function formatInteres(val) {
   const n = Number(val);
-  if (n < 0) return `${n} (Vendo)`;
-  if (n > 0) return `+${n} (Compro)`;
-  return `0 (Neutral)`;
+  if (n < 0) return `${n} · Vendo`;
+  if (n > 0) return `+${n} · Compro`;
+  return `0 · Neutral`;
 }
 
 sliderVal.addEventListener("input", () => valDisplay.textContent = sliderVal.value);
@@ -197,7 +266,7 @@ function renderKanban() {
   kanbanBoard.innerHTML = "";
 
   const stands = {};
-  stands[user.uid] = { nombre: `${user.displayName} (Tú)`, rawName: user.displayName, items: [] };
+  stands[user.uid] = { nombre: user.displayName, rawName: user.displayName, items: [] };
 
   allRoomItems.forEach((item) => {
     if (!stands[item.propietario_uid]) {
@@ -230,20 +299,31 @@ function renderKanban() {
     colDiv.dataset.uid = uid;
     colDiv.dataset.name = stand.rawName;
 
-    let cardsHTML = stand.items.map((item) => {
+let cardsHTML = stand.items.map((item) => {
       const badgeClass = item.interes < 0 ? "badge-vendo" : item.interes > 0 ? "badge-compro" : "badge-neutral";
       const isSelected = isMine ? tradeState.mySelectedIds.has(item.id) : tradeState.targetSelectedIds.has(item.id);
-      const plusBtnHTML = showPlusButtons
-        ? `<button class="btn-select-item" data-item-id="${item.id}" data-owner-uid="${uid}">${isSelected ? "✓" : "+"}</button>`
-        : "";
+
+      let headerActionsHTML = "";
+      if (showPlusButtons) {
+        headerActionsHTML = `<button class="btn-select-item" data-item-id="${item.id}" data-owner-uid="${uid}" aria-label="Seleccionar">${isSelected ? ICON_CHECK : ICON_PLUS}</button>`;
+      } else if (isMine && !tradeState.active) {
+        headerActionsHTML = `
+          <div class="card-top-actions">
+            <button class="btn-icon" data-action="edit-item" data-item-id="${item.id}" title="Editar" aria-label="Editar">${ICON_EDIT}</button>
+            <button class="btn-icon btn-icon-danger" data-action="delete-item" data-item-id="${item.id}" title="Eliminar" aria-label="Eliminar">${ICON_TRASH}</button>
+          </div>
+        `;
+      }
 
       return `
         <div class="item-card ${isSelected ? "selected-card" : ""}" data-item-id="${item.id}">
-          ${plusBtnHTML}
-          <h4 style="padding-right: 28px;">${item.titulo}</h4>
+          <div class="item-card-header">
+            <h4>${item.titulo}</h4>
+            ${headerActionsHTML}
+          </div>
           <div class="item-meta">${item.marca} · ${item.peso}</div>
           <div class="item-badges">
-            <span class="badge-rating">⭐ ${item.valoracion}/10</span>
+            <span class="badge-rating"><span>Val.</span> ${item.valoracion}/10</span>
             <span class="${badgeClass}">${formatInteres(item.interes)}</span>
           </div>
         </div>
@@ -251,10 +331,16 @@ function renderKanban() {
     }).join("");
 
     if (stand.items.length === 0) {
-      cardsHTML = `<p style="font-size: 13px; color: #777;">Sin productos todavía.</p>`;
+      cardsHTML = `<p class="empty-state">Sin productos todavía.</p>`;
     }
 
-    colDiv.innerHTML = `<h3>${stand.nombre}</h3><div class="column-items">${cardsHTML}</div>`;
+    colDiv.innerHTML = `
+      <h3>
+        <span>${stand.nombre}</span>
+        ${isMine ? '<span class="badge-you">Tú</span>' : ''}
+      </h3>
+      <div class="column-items">${cardsHTML}</div>
+    `;
     kanbanBoard.appendChild(colDiv);
   });
 }
@@ -305,7 +391,30 @@ function updateTradeBuilderUI() {
 }
 
 // Delegación de clics en el Kanban (para botones + y selección de columna en Paso 2)
-kanbanBoard.addEventListener("click", (e) => {
+kanbanBoard.addEventListener("click", async (e) => {
+  const itemActionBtn = e.target.closest("button[data-action]");
+  if (itemActionBtn && !tradeState.active) {
+    const itemId = itemActionBtn.dataset.itemId;
+    const item = allRoomItems.find((i) => i.id === itemId);
+    if (!item || item.propietario_uid !== auth.currentUser?.uid) return;
+
+    if (itemActionBtn.dataset.action === "edit-item") {
+      openEditItemForm(item);
+    } else if (itemActionBtn.dataset.action === "delete-item") {
+      const inPendingTrade = allRoomTrades.some((t) =>
+        t.items_ofrecidos.some((i) => i.id === itemId) ||
+        t.items_solicitados.some((i) => i.id === itemId)
+      );
+      const msg = inPendingTrade
+        ? `"${item.titulo}" está en una oferta pendiente. ¿Eliminarlo igualmente? (Esa oferta fallará si alguien intenta aceptarla).`
+        : `¿Seguro que quieres eliminar "${item.titulo}"?`;
+      if (!confirm(msg)) return;
+
+      await deleteDoc(doc(db, "rooms", currentRoomId, "items", itemId));
+      if (editingItemId === itemId) resetItemForm();
+    }
+    return;
+  }
   if (!tradeState.active) return;
 
   // Clic en botón + / ✓ de un item
@@ -389,7 +498,7 @@ function startListeningToTrades() {
 function renderTrades() {
   const user = auth.currentUser;
   if (allRoomTrades.length === 0) {
-    tradesList.innerHTML = `<p style="color: #666;">No hay ofertas activas en la sala.</p>`;
+    tradesList.innerHTML = `<p class="empty-state">No hay ofertas activas en la sala.</p>`;
     return;
   }
 
@@ -397,24 +506,27 @@ function renderTrades() {
     const isForMe = t.receptor_uid === user.uid;
     const ofrecidosTxt = t.items_ofrecidos.map((i) => `<strong>${i.titulo}</strong>`).join(", ");
     const solicitadosTxt = t.items_solicitados.map((i) => `<strong>${i.titulo}</strong>`).join(", ");
-    const tag = t.es_contraoferta ? `<span style="background:#ffe0b2; padding:2px 6px; border-radius:4px; font-size:11px; margin-left:6px;">Contraoferta</span>` : "";
+    const tag = t.es_contraoferta ? `<span class="badge-tag">Contraoferta</span>` : "";
 
     const actionsHTML = isForMe ? `
       <div class="trade-actions">
-        <button class="btn-accept" data-action="accept" data-trade-id="${t.id}">Aceptar</button>
-        <button class="btn-counter" data-action="counter" data-trade-id="${t.id}">Contraoferta</button>
-        <button class="btn-reject" data-action="reject" data-trade-id="${t.id}">Rechazar</button>
+        <button class="btn btn-primary btn-sm" data-action="accept" data-trade-id="${t.id}">Aceptar</button>
+        <button class="btn btn-secondary btn-sm" data-action="counter" data-trade-id="${t.id}">Contraoferta</button>
+        <button class="btn btn-danger-outline btn-sm" data-action="reject" data-trade-id="${t.id}">Rechazar</button>
       </div>
-    ` : `<small style="color:#888;">Esperando a ${t.receptor_nombre}</small>`;
+    ` : `<span class="trade-status">Esperando a ${t.receptor_nombre}</span>`;
 
     return `
       <div class="trade-card ${isForMe ? "for-me" : ""}">
         <div>
-          <div style="margin-bottom:4px;">
-            <strong>${t.emisor_nombre}</strong> ➡️ <strong>${t.receptor_nombre}</strong> ${tag}
+          <div class="trade-route">
+            <strong>${t.emisor_nombre}</strong>
+            <span class="trade-arrow">→</span>
+            <strong>${t.receptor_nombre}</strong>
+            ${tag}
           </div>
-          <div style="font-size:14px;">
-            Ofrece: ${ofrecidosTxt} <br>
+          <div class="trade-details">
+            Ofrece: ${ofrecidosTxt}<br />
             Pide: ${solicitadosTxt}
           </div>
         </div>

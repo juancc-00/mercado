@@ -3,224 +3,110 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="icon" href="/favicon.png" type="image/x-icon">
+    <link rel="icon" href="./favicon.png" type="image/png" />
     <title>Mercado de Intercambios</title>
-    <style>
-      body { font-family: sans-serif; margin: 0; padding: 20px; background: #f5f7fa; color: #333; }
-      .hidden { display: none !important; }
-      
-      /* Kanban Board */
-      #kanban-board {
-        display: flex;
-        gap: 16px;
-        overflow-x: auto;
-        padding: 15px 0;
-        align-items: flex-start;
-        min-height: 300px;
-      }
-      .kanban-column {
-        background: #ebecf0;
-        border-radius: 8px;
-        width: 280px;
-        min-width: 280px;
-        padding: 12px;
-        box-shadow: 0 2px 4px rgba(0,0,0,0.08);
-      }
-      .kanban-column.my-column {
-        background: #fff3e0;
-        border: 2px solid #ff9800;
-      }
-      .kanban-column h3 {
-        margin: 0 0 12px 0;
-        font-size: 16px;
-        border-bottom: 1px solid rgba(0,0,0,0.1);
-        padding-bottom: 8px;
-      }
-
-      /* Cards de Items */
-      .item-card {
-        position: relative;
-        background: white;
-        border-radius: 6px;
-        padding: 12px;
-        margin-bottom: 10px;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.12);
-        text-align: left;
-      }
-      .item-card h4 { margin: 0 0 4px 0; font-size: 15px; }
-      .item-meta { font-size: 12px; color: #666; margin-bottom: 8px; }
-      .item-badges { display: flex; justify-content: space-between; font-size: 12px; font-weight: bold; }
-      .badge-rating { background: #e3f2fd; color: #1565c0; padding: 2px 6px; border-radius: 4px; }
-      .badge-vendo { background: #ffebee; color: #c62828; padding: 2px 6px; border-radius: 4px; }
-      .badge-neutral { background: #eeeeee; color: #424242; padding: 2px 6px; border-radius: 4px; }
-      .badge-compro { background: #e8f5e9; color: #2e7d32; padding: 2px 6px; border-radius: 4px; }
-
-      /* Formulario Añadir Item */
-      #add-item-box {
-        background: white;
-        padding: 15px;
-        border-radius: 8px;
-        margin: 15px 0;
-        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-        text-align: left;
-      }
-      .form-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
-      .form-row input[type="text"] { flex: 1; padding: 8px; border: 1px solid #ccc; border-radius: 4px; }
-      .slider-group { flex: 1; min-width: 200px; background: #f9f9f9; padding: 8px; border-radius: 4px; }
-      .slider-group input[type="range"] { width: 100%; }
-
-      /* Estados del Kanban en Modo Oferta */
-      .kanban-column.dimmed { opacity: 0.35; pointer-events: none; transition: opacity 0.2s; }
-      .kanban-column.selectable-col { cursor: pointer; border: 2px dashed #673ab7; background: #ede7f6; }
-      .kanban-column.selectable-col:hover { background: #d1c4e9; }
-      .kanban-column.active-trade-col { border: 2px solid #673ab7; box-shadow: 0 0 12px rgba(103, 58, 183, 0.25); }
-
-      /* Botón + en la esquina superior derecha de cada Card */
-      .btn-select-item {
-        position: absolute;
-        top: 8px;
-        right: 8px;
-        width: 26px;
-        height: 26px;
-        border-radius: 50%;
-        border: none;
-        background: #673ab7;
-        color: white;
-        font-weight: bold;
-        font-size: 16px;
-        line-height: 1;
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-      .item-card.selected-card { border: 2px solid #4CAF50; background: #f1f8e9; }
-      .item-card.selected-card .btn-select-item { background: #4CAF50; }
-
-      /* Barra de pasos para crear oferta */
-      #trade-builder-bar {
-        background: #ede7f6;
-        border: 2px solid #673ab7;
-        border-radius: 8px;
-        padding: 12px 18px;
-        margin: 15px 0;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 10px;
-      }
-
-      /* Tarjetas de Ofertas Activas */
-      .trade-card {
-        background: white;
-        border-radius: 8px;
-        padding: 14px;
-        margin-bottom: 12px;
-        box-shadow: 0 1px 4px rgba(0,0,0,0.1);
-        border-left: 5px solid #673ab7;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 12px;
-      }
-      .trade-card.for-me { border-left-color: #ff9800; background: #fffdf7; }
-      .trade-actions button { padding: 6px 12px; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; margin-left: 5px; }
-      .btn-accept { background: #4CAF50; color: white; }
-      .btn-reject { background: #f44336; color: white; }
-      .btn-counter { background: #ff9800; color: white; }
-    </style>
   </head>
   <body>
-    <div style="max-width: 1200px; margin: 0 auto; text-align: center;">
-      <h1>Mercado de Intercambios</h1>
-      
+    <div class="app-shell">
+      <h1 class="app-title">Mercado de Intercambios</h1>
+
       <!-- SECCIÓN 1: Login -->
-      <div id="login-section">
-        <button id="btn-login" style="padding: 10px 20px; font-size: 16px; cursor: pointer;">
-          Entrar con Google
+      <div id="login-section" class="card-panel">
+        <h2 class="panel-heading">Acceder</h2>
+        <p class="panel-subtitle">Inicia sesión con Google para crear o entrar en una sala privada.</p>
+        <button id="btn-login" class="btn btn-primary btn-lg" style="width: 100%;">
+          Continuar con Google
         </button>
       </div>
 
       <!-- SECCIÓN 2: Menú principal -->
-      <div id="user-panel" class="hidden" style="background: white; padding: 20px; border-radius: 8px; max-width: 400px; margin: 0 auto; box-shadow: 0 2px 6px rgba(0,0,0,0.1);">
-        <h2 id="user-name"></h2>
-        <div style="margin: 20px 0;">
-          <button id="btn-create-room" style="padding: 10px; background: #4CAF50; color: white; border: none; border-radius: 4px; cursor: pointer;">Crear nueva sala</button>
-          <button id="btn-join-room" style="padding: 10px; background: #2196F3; color: white; border: none; border-radius: 4px; cursor: pointer;">Unirse a sala</button>
+      <div id="user-panel" class="card-panel hidden">
+        <h2 id="user-name" class="panel-heading"></h2>
+        <p class="panel-subtitle">Crea una sala nueva o únete mediante código.</p>
+        <div class="btn-group">
+          <button id="btn-create-room" class="btn btn-primary">Crear sala</button>
+          <button id="btn-join-room" class="btn btn-secondary">Unirse con código</button>
         </div>
-        <div style="text-align: left; margin: 15px 0;">
-          <h4 style="margin: 0 0 8px 0; color: #555;">Mis Salas</h4>
-          <div id="my-rooms-list" style="display: flex; flex-direction: column; gap: 8px;">
-            <small style="color: #888;">Cargando salas...</small>
-          </div>
+
+        <hr class="divider" />
+
+        <div class="section-label">Mis salas</div>
+        <div id="my-rooms-list" class="room-list">
+          <p class="empty-state">Cargando salas...</p>
         </div>
-        <!-- <button id="btn-logout" style="padding: 5px 10px; font-size: 12px; cursor: pointer; color: red;">Cerrar sesión</button> -->
+        <!-- <button id="btn-logout" class="btn btn-ghost btn-sm" style="margin-top: 16px;">Cerrar sesión</button> -->
       </div>
 
       <!-- SECCIÓN 3: Dentro de la Sala (Kanban + Ofertas) -->
       <div id="room-panel" class="hidden">
-        <div style="display: flex; justify-content: space-between; align-items: center; background: white; padding: 12px 20px; border-radius: 8px;">
-          <div style="text-align: left;">
-            <h2 id="room-title" style="margin: 0;">Sala: ...</h2>
-            <small>Código: <strong id="room-code-display" style="background: #eee; padding: 2px 6px; border-radius: 4px;"></strong></small>
+        <div class="room-header">
+          <div class="room-header-info">
+            <h2 id="room-title">Sala</h2>
+            <span class="room-code" id="room-code-display"></span>
           </div>
-          <div>
-            <button id="btn-toggle-add-item" style="padding: 8px 14px; background: #ff9800; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold;">+ Subir Item</button>
-            <button id="btn-leave-room" style="padding: 8px 12px; cursor: pointer; margin-left: 8px;">Salir</button>
+          <div class="room-header-actions">
+            <button id="btn-leave-room" class="btn btn-ghost">Salir</button>
+            <button id="btn-toggle-add-item" class="btn btn-primary">+ Añadir item</button>
           </div>
         </div>
 
-        <!-- Formulario desplegable para subir item -->
+        <!-- Formulario desplegable para subir / editar item -->
         <div id="add-item-box" class="hidden">
-          <h3 style="margin-top: 0;">Nuevo producto para mi puesto</h3>
+          <h3 id="item-form-title">Nuevo producto</h3>
           <form id="form-add-item">
             <div class="form-row">
-              <input type="text" id="item-titulo" placeholder="Título (ej. Jamón Ibérico)" required>
-              <input type="text" id="item-marca" placeholder="Marca (ej. 5 Jotas)" required>
-              <input type="text" id="item-peso" placeholder="Peso/Cantidad (ej. 200g)" required>
+              <input type="text" id="item-titulo" placeholder="Título (ej. Jamón Ibérico)" required />
+              <input type="text" id="item-marca" placeholder="Marca (ej. 5 Jotas)" required />
+              <input type="text" id="item-peso" placeholder="Peso / formato (ej. 200g)" required />
             </div>
             <div class="form-row">
               <div class="slider-group">
-                <label>Valoración: <strong id="val-display">5</strong> / 10</label>
-                <input type="range" id="item-valoracion" min="1" max="10" value="5">
+                <label for="item-valoracion">
+                  <span>Valoración</span>
+                  <strong><span id="val-display">5</span>/10</strong>
+                </label>
+                <input type="range" id="item-valoracion" min="1" max="10" value="5" />
               </div>
               <div class="slider-group">
-                <label>Interés: <strong id="int-display">0 (Neutral)</strong></label>
-                <input type="range" id="item-interes" min="-5" max="5" value="0">
+                <label for="item-interes">
+                  <span>Interés</span>
+                  <strong id="int-display">0 · Neutral</strong>
+                </label>
+                <input type="range" id="item-interes" min="-5" max="5" value="0" />
               </div>
             </div>
-            <button type="submit" style="padding: 8px 16px; background: #4CAF50; color: white; border: none; border-radius: 4px; cursor: pointer;">Guardar en mi puesto</button>
-            <button type="button" id="btn-cancel-add" style="padding: 8px 12px; cursor: pointer;">Cancelar</button>
+            <div class="form-actions">
+              <button type="submit" id="btn-submit-item" class="btn btn-primary">Guardar</button>
+              <button type="button" id="btn-cancel-add" class="btn btn-secondary">Cancelar</button>
+            </div>
           </form>
         </div>
 
         <!-- ZONA SUPERIOR: KANBAN BOARD -->
-        <div id="kanban-board">
-          <!-- Aquí se pintan las columnas de cada usuario -->
-        </div>
+        <div id="kanban-board"></div>
 
-        <hr style="margin: 25px 0; border: none; border-top: 2px solid #ddd;">
+        <hr class="divider" />
 
-      <!-- BARRA DE MODO OFERTA (oculta por defecto) -->
+        <!-- BARRA DE MODO OFERTA -->
         <div id="trade-builder-bar" class="hidden">
-          <div id="trade-step-text" style="font-weight: bold; color: #4527a0;"></div>
-          <div>
-            <button id="btn-trade-next" style="padding: 8px 16px; background: #673ab7; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold;">Siguiente</button>
-            <button id="btn-trade-cancel" style="padding: 8px 12px; background: #ccc; border: none; border-radius: 4px; cursor: pointer; margin-left: 6px;">Cancelar</button>
+          <div id="trade-step-text"></div>
+          <div class="trade-actions">
+            <button id="btn-trade-next" class="btn btn-primary">Siguiente</button>
+            <button id="btn-trade-cancel" class="btn btn-secondary">Cancelar</button>
           </div>
         </div>
 
-        <!-- ZONA INFERIOR: CONTROLES DE OFERTA Y LISTA -->
-        <div id="trade-section" style="text-align: left;">
-          <button id="btn-new-trade" style="padding: 12px 24px; background: #673ab7; color: white; border: none; border-radius: 6px; font-size: 16px; cursor: pointer; font-weight: bold;">
-            🤝 Nueva Oferta
-          </button>
-          <h3>Ofertas Activas en la Sala</h3>
-          <div id="trades-list" style="color: #666;">No hay ofertas activas todavía.</div>
+        <!-- ZONA INFERIOR: OFERTAS ACTIVAS -->
+        <div id="trade-section">
+          <div class="trade-section-header">
+            <h3>Ofertas activas</h3>
+            <button id="btn-new-trade" class="btn btn-primary">Nueva oferta</button>
+          </div>
+          <div id="trades-list">
+            <p class="empty-state">No hay ofertas activas todavía.</p>
+          </div>
         </div>
-
+      </div>
     </div>
     <script type="module" src="/src/main.js"></script>
   </body>
