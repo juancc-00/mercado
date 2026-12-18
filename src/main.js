@@ -7,6 +7,8 @@ const ICON_EDIT = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" s
 const ICON_TRASH = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>`;
 const ICON_PLUS = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`;
 const ICON_CHECK = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`;
+const ICON_SENT = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></svg>`;
+const ICON_RECEIVED = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 7 7 17"/><path d="M17 17H7V7"/></svg>`;
 
 // Elementos UI principales
 const loginSection = document.getElementById("login-section");
@@ -275,6 +277,27 @@ function renderKanban() {
     stands[item.propietario_uid].items.push(item);
   });
 
+  const receivedByItem = {};
+  const sentByUid = {};
+
+  allRoomTrades
+    .filter((t) => t.estado === "aceptada")
+    .sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0))
+    .forEach((t) => {
+      const moves = [
+        { fromUid: t.emisor_uid, fromName: t.emisor_nombre, toName: t.receptor_nombre, items: t.items_ofrecidos },
+        { fromUid: t.receptor_uid, fromName: t.receptor_nombre, toName: t.emisor_nombre, items: t.items_solicitados }
+      ];
+      moves.forEach(({ fromUid, fromName, toName, items }) => {
+        if (!stands[fromUid]) stands[fromUid] = { nombre: fromName, rawName: fromName, items: [] };
+        if (!sentByUid[fromUid]) sentByUid[fromUid] = new Map();
+        items.forEach((ref) => {
+          receivedByItem[ref.id] = fromName;
+          sentByUid[fromUid].set(ref.id, { id: ref.id, titulo: ref.titulo, toName });
+        });
+      });
+    });
+
   Object.entries(stands).forEach(([uid, stand]) => {
     const isMine = uid === user.uid;
     const colDiv = document.createElement("div");
@@ -302,6 +325,10 @@ function renderKanban() {
 let cardsHTML = stand.items.map((item) => {
       const badgeClass = item.interes < 0 ? "badge-vendo" : item.interes > 0 ? "badge-compro" : "badge-neutral";
       const isSelected = isMine ? tradeState.mySelectedIds.has(item.id) : tradeState.targetSelectedIds.has(item.id);
+      const receivedFrom = receivedByItem[item.id];
+      const receivedBadgeHTML = receivedFrom
+        ? `<div class="badge-received">${ICON_RECEIVED} De ${receivedFrom}</div>`
+        : "";
 
       let headerActionsHTML = "";
       if (showPlusButtons) {
@@ -316,11 +343,12 @@ let cardsHTML = stand.items.map((item) => {
       }
 
       return `
-        <div class="item-card ${isSelected ? "selected-card" : ""}" data-item-id="${item.id}">
+        <div class="item-card ${isSelected ? "selected-card" : ""} ${receivedFrom ? "received-card" : ""}" data-item-id="${item.id}">
           <div class="item-card-header">
             <h4>${item.titulo}</h4>
             ${headerActionsHTML}
           </div>
+          ${receivedBadgeHTML}
           <div class="item-meta">${item.marca} · ${item.peso}</div>
           <div class="item-badges">
             <span class="badge-rating"><span>Val.</span> ${item.valoracion}/10</span>
@@ -330,16 +358,31 @@ let cardsHTML = stand.items.map((item) => {
       `;
     }).join("");
 
-    if (stand.items.length === 0) {
-      cardsHTML = `<p class="empty-state">Sin productos todavía.</p>`;
-    }
+    const sentCardsHTML = Array.from((sentByUid[uid] || new Map()).values())
+      .filter((ref) => !stand.items.some((i) => i.id === ref.id))
+      .map((ref) => {
+        const live = allRoomItems.find((i) => i.id === ref.id);
+        return `
+          <div class="item-card sent-card">
+            <div class="item-card-header">
+              <h4>${live ? live.titulo : ref.titulo}</h4>
+              <span class="trade-dir-icon" title="Entregado a ${ref.toName}">${ICON_SENT}</span>
+            </div>
+            <div class="item-meta">Entregado a ${ref.toName}</div>
+          </div>
+        `;
+      }).join("");
+
+    const emptyHTML = (!cardsHTML && !sentCardsHTML)
+      ? `<p class="empty-state">Sin productos todavía.</p>`
+      : "";
 
     colDiv.innerHTML = `
       <h3>
         <span>${stand.nombre}</span>
         ${isMine ? '<span class="badge-you">Tú</span>' : ''}
       </h3>
-      <div class="column-items">${cardsHTML}</div>
+      <div class="column-items">${cardsHTML}${sentCardsHTML}${emptyHTML}</div>
     `;
     kanbanBoard.appendChild(colDiv);
   });
@@ -402,8 +445,10 @@ kanbanBoard.addEventListener("click", async (e) => {
       openEditItemForm(item);
     } else if (itemActionBtn.dataset.action === "delete-item") {
       const inPendingTrade = allRoomTrades.some((t) =>
-        t.items_ofrecidos.some((i) => i.id === itemId) ||
-        t.items_solicitados.some((i) => i.id === itemId)
+        t.estado === "pendiente" && (
+          t.items_ofrecidos.some((i) => i.id === itemId) ||
+          t.items_solicitados.some((i) => i.id === itemId)
+        )
       );
       const msg = inPendingTrade
         ? `"${item.titulo}" está en una oferta pendiente. ¿Eliminarlo igualmente? (Esa oferta fallará si alguien intenta aceptarla).`
@@ -486,12 +531,18 @@ async function submitTrade() {
 // --- 6. LISTA DE OFERTAS ACTIVAS EN TIEMPO REAL ---
 function startListeningToTrades() {
   const tradesRef = collection(db, "rooms", currentRoomId, "trades");
-  const q = query(tradesRef, where("estado", "==", "pendiente"));
+  const q = query(tradesRef, where("estado", "in", ["pendiente", "aceptada"]));
 
   unsubscribeTrades = onSnapshot(q, (snapshot) => {
     allRoomTrades = [];
     snapshot.forEach((docSnap) => allRoomTrades.push({ id: docSnap.id, ...docSnap.data() }));
+    allRoomTrades.sort((a, b) =>
+      a.estado === b.estado
+        ? (b.updatedAt || 0) - (a.updatedAt || 0)
+        : a.estado === "pendiente" ? -1 : 1
+    );
     renderTrades();
+    renderKanban();
   });
 }
 
@@ -502,22 +553,26 @@ function renderTrades() {
     return;
   }
 
-  tradesList.innerHTML = allRoomTrades.map((t) => {
-    const isForMe = t.receptor_uid === user.uid;
+tradesList.innerHTML = allRoomTrades.map((t) => {
+    const isPending = t.estado === "pendiente";
+    const isForMe = isPending && t.receptor_uid === user.uid;
     const ofrecidosTxt = t.items_ofrecidos.map((i) => `<strong>${i.titulo}</strong>`).join(", ");
     const solicitadosTxt = t.items_solicitados.map((i) => `<strong>${i.titulo}</strong>`).join(", ");
     const tag = t.es_contraoferta ? `<span class="badge-tag">Contraoferta</span>` : "";
 
-    const actionsHTML = isForMe ? `
-      <div class="trade-actions">
-        <button class="btn btn-primary btn-sm" data-action="accept" data-trade-id="${t.id}">Aceptar</button>
-        <button class="btn btn-secondary btn-sm" data-action="counter" data-trade-id="${t.id}">Contraoferta</button>
-        <button class="btn btn-danger-outline btn-sm" data-action="reject" data-trade-id="${t.id}">Rechazar</button>
-      </div>
-    ` : `<span class="trade-status">Esperando a ${t.receptor_nombre}</span>`;
+    let actionsHTML = `<span class="badge-tag">Aceptada</span>`;
+    if (isPending) {
+      actionsHTML = isForMe ? `
+        <div class="trade-actions">
+          <button class="btn btn-primary btn-sm" data-action="accept" data-trade-id="${t.id}">Aceptar</button>
+          <button class="btn btn-secondary btn-sm" data-action="counter" data-trade-id="${t.id}">Contraoferta</button>
+          <button class="btn btn-danger-outline btn-sm" data-action="reject" data-trade-id="${t.id}">Rechazar</button>
+        </div>
+      ` : `<span class="trade-status">Esperando a ${t.receptor_nombre}</span>`;
+    }
 
     return `
-      <div class="trade-card ${isForMe ? "for-me" : ""}">
+      <div class="trade-card ${isForMe ? "for-me" : ""} ${!isPending ? "is-accepted" : ""}">
         <div>
           <div class="trade-route">
             <strong>${t.emisor_nombre}</strong>
@@ -562,7 +617,10 @@ tradesList.addEventListener("click", async (e) => {
         propietario_nombre: trade.emisor_nombre
       });
     });
-    batch.update(doc(db, "rooms", currentRoomId, "trades", trade.id), { estado: "aceptada" });
+    batch.update(doc(db, "rooms", currentRoomId, "trades", trade.id), {
+      estado: "aceptada",
+      updatedAt: Date.now()
+    });
     await batch.commit();
   } else if (action === "counter") {
     // Invertimos los roles: lo que el otro pedía ahora es lo que yo ofrezco, y viceversa
